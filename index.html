@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme="light">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>トイレ混雑シミュレーター | Toilet Queue Simulator</title>
+    <meta name="description" content="トイレの設備数（男子小便器・男子個室・共用個室・女性個室）、利用者数、男女比、施設係数、対数正規分布に基づく利用時間を調整し、行列や待ち時間分布をリアルタイムに可視化するWebシミュレーターです。">
+    <meta property="og:title" content="トイレ混雑シミュレーター">
+    <meta property="og:description" content="施設のトイレ設備数と利用者条件から混雑・待ち時間分布をリアルタイムにシミュレーションします。">
+    <meta property="og:type" content="website">
+    <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+    <link rel="stylesheet" href="css/style.css">
+    <script defer src="js/simulation/types.js"></script>
+    <script defer src="js/simulation/engine.js"></script>
+    <script defer src="js/simulation/optimizer.js"></script>
+    <script defer src="js/ui/config-panel.js"></script>
+    <script defer src="js/ui/visualizer.js"></script>
+    <script defer src="js/ui/help-modal.js"></script>
+    <script defer src="js/app.js"></script>
+</head>
+
+<body>
+    <div id="app">
+        <header class="app-header">
+            <div class="header-inner">
+                <div class="brand">
+                    <img src="assets/favicon.svg" alt="" class="brand-icon" width="32" height="32">
+                    <div class="brand-text">
+                        <h1>トイレ混雑シミュレーター</h1>
+                        <p class="brand-sub">設備配置と行列・待ち時間分布のリアルタイム可視化</p>
+                    </div>
+                </div>
+                <div class="header-actions">
+                    <button type="button" id="btn-toggle-sidebar" class="btn btn-secondary btn-sm mobile-only" aria-expanded="true" aria-controls="sidebar-panel">
+                        設定を閉じる
+                    </button>
+                    <button type="button" id="btn-help" class="btn btn-ghost">
+                        <span class="btn-help-mark" aria-hidden="true">?</span>
+                        <span>モデル解説・使い方</span>
+                    </button>
+                    <button type="button" id="btn-share" class="btn btn-ghost">
+                        <span>設定URLをコピー</span>
+                    </button>
+                    <button type="button" id="btn-theme" class="btn btn-icon" aria-pressed="false" aria-label="テーマ切り替え" title="テーマ切り替え">
+                        <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="4"></circle>
+                            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+                        </svg>
+                        <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <div class="workspace">
+            <aside id="sidebar-panel" class="sidebar" aria-label="1 設定">
+                <div id="step-config" class="step-heading">
+                    <span class="step-num">1</span>
+                    <h2 class="step-title">設定</h2>
+                </div>
+
+                <section class="panel-card mode-card">
+                    <div id="mode-switcher" class="mode-switcher" role="tablist" aria-label="動作モード">
+                        <button type="button" class="mode-tab active" data-mode="simulate" role="tab" aria-selected="true">通常シミュレーション</button>
+                        <button type="button" class="mode-tab" data-mode="optimize" role="tab" aria-selected="false">器具数最適化</button>
+                    </div>
+                </section>
+
+                <div id="config-lock-notice" class="notice-banner notice-info" hidden>
+                    実行中または一時停止中のため、設備・利用者設定はロックされています。変更するには「リセット」を押してください。
+                </div>
+
+                <div id="facility-warning-panel" class="notice-banner notice-warning" hidden></div>
+
+                <section id="card-scenario-presets" class="panel-card">
+                    <div class="panel-header scenario-card-header">
+                        <div class="scenario-header-title">
+                            <h2>シナリオプリセット</h2>
+                            <span id="scenario-active-badge" class="panel-hint">オフィス（標準）</span>
+                        </div>
+                        <button type="button" id="btn-toggle-scenarios" class="btn btn-secondary btn-xs" aria-expanded="true" aria-controls="scenario-body">閉じる</button>
+                    </div>
+                    <div id="scenario-body" class="scenario-body">
+                        <div id="scenario-presets" class="scenario-groups" role="group" aria-label="シナリオプリセット"></div>
+                        <p id="scenario-description" class="scenario-desc"></p>
+                    </div>
+                </section>
+
+                <section id="card-facility-normal" class="panel-card">
+                    <div class="panel-header">
+                        <h2>設備設定</h2>
+                        <span id="total-fixtures-badge" class="panel-hint">合計 12器具</span>
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-male-urinals">男子小便器</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-male-urinals" value="3" min="0" max="50">
+                                <span>個</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-male-urinals" min="0" max="20" value="3" aria-label="男子小便器スライダー">
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-male-stalls">男子個室</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-male-stalls" value="3" min="0" max="50">
+                                <span>個</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-male-stalls" min="0" max="20" value="3" aria-label="男子個室スライダー">
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-shared-stalls">共用個室</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-shared-stalls" value="1" min="0" max="50">
+                                <span>個</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-shared-stalls" min="0" max="20" value="1" aria-label="共用個室スライダー">
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-female-stalls">女子個室</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-female-stalls" value="5" min="0" max="50">
+                                <span>個</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-female-stalls" min="0" max="20" value="5" aria-label="女子個室スライダー">
+                    </div>
+                </section>
+
+                <section id="card-optimizer-settings" class="panel-card" hidden>
+                    <div class="panel-header">
+                        <h2>最適化条件設定</h2>
+                        <span class="panel-hint">共用個室は固定</span>
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-opt-shared-stalls">共用個室数（固定）</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-opt-shared-stalls" value="1" min="0" max="50">
+                                <span>個</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-opt-shared-stalls" min="0" max="20" value="1" aria-label="共用個室数固定スライダー">
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-opt-max-wait">待ち時間の上限</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-opt-max-wait" value="60" min="10" max="600" step="5">
+                                <span>秒</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-opt-max-wait" min="10" max="300" step="5" value="60" aria-label="待ち時間上限スライダー">
+                        <div id="opt-wait-presets" class="wait-chips" role="group" aria-label="待ち時間上限プリセット">
+                            <button type="button" class="wait-chip" data-wait="30">30秒</button>
+                            <button type="button" class="wait-chip active" data-wait="60">60秒</button>
+                            <button type="button" class="wait-chip" data-wait="120">120秒</button>
+                            <button type="button" class="wait-chip" data-wait="180">180秒</button>
+                        </div>
+                    </div>
+
+                    <div class="opt-form-row">
+                        <label for="sel-opt-metric">判定指標（全区分共通）</label>
+                        <select id="sel-opt-metric">
+                            <option value="p95" selected>95%タイル待ち時間 (P95)</option>
+                            <option value="avg">平均待ち時間</option>
+                            <option value="max">最大待ち時間</option>
+                        </select>
+                    </div>
+
+                    <div class="opt-form-row">
+                        <label for="sel-opt-precision">探索精度</label>
+                        <select id="sel-opt-precision">
+                            <option value="fast">高速（2時間 × 2試行）</option>
+                            <option value="standard" selected>標準（4時間 × 3試行）</option>
+                            <option value="high">高精度（8時間 × 5試行）</option>
+                        </select>
+                    </div>
+
+                    <div class="opt-form-inline">
+                        <label for="inp-opt-max-fixtures">探索上限（各区分）</label>
+                        <div class="number-unit">
+                            <input type="number" id="inp-opt-max-fixtures" value="50" min="5" max="100">
+                            <span>個</span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel-card">
+                    <div class="panel-header">
+                        <h2>利用者・混雑設定</h2>
+                        <span id="arrival-model-hint" class="panel-hint">ポアソン到着 (16h)</span>
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-total-agents">施設内人数</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-total-agents" value="500" min="0" max="5000">
+                                <span>人</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-total-agents" min="10" max="2000" step="10" value="500" aria-label="施設内人数スライダー">
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-gender-ratio">男女比</label>
+                            <div class="ratio-summary">
+                                <span class="text-male">男 <strong id="val-male-ratio">60</strong>% (<span id="val-male-count">300</span>人)</span>
+                                <span class="ratio-sep">/</span>
+                                <span class="text-female">女 <strong id="val-female-ratio">40</strong>% (<span id="val-female-count">200</span>人)</span>
+                            </div>
+                        </div>
+                        <input type="range" id="inp-gender-ratio" class="gender-slider" min="0" max="100" step="5" value="60" aria-label="男女比スライダー">
+                    </div>
+
+                    <div class="slider-field">
+                        <div class="field-top">
+                            <label for="inp-frequency-multiplier">施設係数（混雑度）</label>
+                            <div class="number-unit">
+                                <input type="number" id="inp-frequency-multiplier" value="1.0" min="0.5" max="10.0" step="0.1">
+                                <span>倍</span>
+                            </div>
+                        </div>
+                        <input type="range" id="slider-frequency-multiplier" min="0.5" max="10.0" step="0.1" value="1.0" aria-label="施設係数スライダー">
+                        <select id="sel-frequency-preset" aria-label="施設係数プリセット"></select>
+                    </div>
+
+                    <div class="inline-pair">
+                        <span class="pair-label">基準回数 (16hあたり)</span>
+                        <div class="pair-inputs">
+                            <label class="mini-field">
+                                <span>小</span>
+                                <input type="number" id="inp-visits-light" value="6.5" min="0" max="30" step="0.1">
+                            </label>
+                            <label class="mini-field">
+                                <span>大</span>
+                                <input type="number" id="inp-visits-heavy" value="1.0" min="0" max="20" step="0.1">
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="sub-box">
+                        <div class="field-top">
+                            <span>到着パターン</span>
+                        </div>
+                        <div id="arrival-pattern-switcher" class="pattern-switcher" role="tablist" aria-label="到着パターン">
+                            <button type="button" class="pattern-tab active" data-pattern="steady" role="tab" aria-selected="true">定常（通常・駅）</button>
+                            <button type="button" class="pattern-tab" data-pattern="burst" role="tab" aria-selected="false">イベント・幕間ラッシュ</button>
+                        </div>
+
+                        <div id="arrival-steady-fields" class="arrival-fields">
+                            <p class="field-note">施設係数・基準回数に応じた一定レート（ポアソン到着）で発生します。</p>
+                        </div>
+
+                        <div id="arrival-burst-fields" class="arrival-fields" hidden>
+                            <div class="slider-field" style="margin-bottom: 0.5rem;">
+                                <div class="field-top">
+                                    <label for="inp-burst-duration">ラッシュ時間</label>
+                                    <div class="number-unit">
+                                        <input type="number" id="inp-burst-duration" value="20" min="5" max="120">
+                                        <span>分</span>
+                                    </div>
+                                </div>
+                                <input type="range" id="slider-burst-duration" min="5" max="120" step="5" value="20" aria-label="ラッシュ時間スライダー">
+                                <div id="burst-duration-presets" class="wait-chips" role="group" aria-label="ラッシュ時間プリセット">
+                                    <button type="button" class="burst-chip" data-minutes="15">15分</button>
+                                    <button type="button" class="burst-chip active" data-minutes="20">20分</button>
+                                    <button type="button" class="burst-chip" data-minutes="30">30分</button>
+                                    <button type="button" class="burst-chip" data-minutes="45">45分</button>
+                                    <button type="button" class="burst-chip" data-minutes="60">60分</button>
+                                    <button type="button" class="burst-chip" data-minutes="90">90分</button>
+                                </div>
+                            </div>
+
+                            <div class="opt-form-row" style="margin-bottom: 0.2rem;">
+                                <label for="sel-burst-shape">ピーク波形</label>
+                                <select id="sel-burst-shape"></select>
+                            </div>
+
+                            <div class="burst-chart-box" style="margin-bottom: 0;">
+                                <div class="burst-chart-head">
+                                    <span>到着レート推移 (人/分)</span>
+                                    <span id="burst-peak-summary" class="burst-peak-summary">Beta(2, 5) / ピーク 0.0人/分</span>
+                                </div>
+                                <canvas id="burst-wave-canvas" width="300" height="108" aria-label="イベント到着ピーク波形グラフ"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="estimated-box">
+                        <span id="estimated-stats-title" class="estimated-title">推定利用回数 (1時間あたり)</span>
+                        <div class="estimated-grid">
+                            <span class="text-male">男 小 <strong id="stat-male-light">0</strong> / 大 <strong id="stat-male-heavy">0</strong></span>
+                            <span class="text-female">女 小 <strong id="stat-female-light">0</strong> / 大 <strong id="stat-female-heavy">0</strong></span>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="panel-card">
+                    <div class="panel-header">
+                        <h2>利用時間・交代間隔</h2>
+                        <span class="panel-hint">平均値 (秒)</span>
+                    </div>
+
+                    <div class="time-grid">
+                        <label class="time-item">
+                            <span class="time-label"><i class="dot dot-male-light"></i>男性 小便</span>
+                            <span class="number-unit"><input type="number" id="inp-duration-male-light" value="30" min="1" max="1200"><span>秒</span></span>
+                        </label>
+                        <label class="time-item">
+                            <span class="time-label"><i class="dot dot-male-heavy"></i>男性 大便</span>
+                            <span class="number-unit"><input type="number" id="inp-duration-male-heavy" value="300" min="1" max="1200"><span>秒</span></span>
+                        </label>
+                        <label class="time-item">
+                            <span class="time-label"><i class="dot dot-female-light"></i>女性 小便</span>
+                            <span class="number-unit"><input type="number" id="inp-duration-female-light" value="90" min="1" max="1200"><span>秒</span></span>
+                        </label>
+                        <label class="time-item">
+                            <span class="time-label"><i class="dot dot-female-heavy"></i>女性 大便</span>
+                            <span class="number-unit"><input type="number" id="inp-duration-female-heavy" value="300" min="1" max="1200"><span>秒</span></span>
+                        </label>
+                    </div>
+
+                    <div class="divider"></div>
+
+                    <div class="time-grid">
+                        <label class="time-item">
+                            <span class="time-label">小便 交代間隔</span>
+                            <span class="number-unit"><input type="number" id="inp-interval-urinal" value="5" min="0" max="120"><span>秒</span></span>
+                        </label>
+                        <label class="time-item">
+                            <span class="time-label">個室 交代間隔</span>
+                            <span class="number-unit"><input type="number" id="inp-interval-stall" value="10" min="0" max="120"><span>秒</span></span>
+                        </label>
+                    </div>
+
+                    <div class="distribution-box">
+                        <div class="distribution-head">
+                            <span>利用時間のばらつき</span>
+                            <span class="formula-text"><i>f</i>(<i>x</i>) ∝ LogNormal(<i>μ</i>, <i>σ</i>)</span>
+                        </div>
+                        <canvas id="distribution-canvas" width="320" height="130"></canvas>
+                        <div class="mini-legend">
+                            <span><i class="dot dot-male-light"></i>男小</span>
+                            <span><i class="dot dot-male-heavy"></i>男大</span>
+                            <span><i class="dot dot-female-light"></i>女小</span>
+                            <span><i class="dot dot-female-heavy"></i>女大</span>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+
+            <main class="main-dashboard">
+                <section id="step-simulation" class="step-section" aria-label="2 シミュレーション">
+                    <div class="step-heading">
+                        <span class="step-num">2</span>
+                        <h2 id="step-sim-title" class="step-title">シミュレーション</h2>
+                    </div>
+
+                    <div id="sim-normal-view">
+                        <div class="control-bar" role="region" aria-label="シミュレーション制御">
+                            <div class="control-bar-inner">
+                                <div class="control-actions">
+                                    <button type="button" id="btn-start" class="btn btn-primary">スタート</button>
+                                    <button type="button" id="btn-reset" class="btn btn-secondary">リセット</button>
+                                    <span id="sim-status-badge" class="status-badge">待機中</span>
+                                </div>
+
+                                <div class="control-metrics">
+                                    <div class="control-time">
+                                        <span class="control-label">経過</span>
+                                        <strong id="stat-time" class="mono-time">00:00:00</strong>
+                                    </div>
+                                    <div class="control-time">
+                                        <span class="control-label">待ち</span>
+                                        <strong id="ctrl-waiting-mini" class="mono-time">0人</strong>
+                                    </div>
+                                </div>
+
+                                <div class="control-speed">
+                                    <div class="speed-header">
+                                        <label for="inp-speed" class="control-label">速度</label>
+                                        <strong class="speed-value"><span id="val-speed">100</span>x</strong>
+                                    </div>
+                                    <input type="range" id="inp-speed" min="1" max="500" value="100" aria-label="再生速度倍率">
+                                    <div id="speed-presets" class="speed-chips" role="group" aria-label="再生速度プリセット">
+                                        <button type="button" class="speed-chip" data-speed="1">1x</button>
+                                        <button type="button" class="speed-chip" data-speed="10">10x</button>
+                                        <button type="button" class="speed-chip" data-speed="60">60x</button>
+                                        <button type="button" class="speed-chip active" data-speed="100">100x</button>
+                                        <button type="button" class="speed-chip" data-speed="300">300x</button>
+                                        <button type="button" class="speed-chip" data-speed="500">500x</button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="facility-warning-banner" class="notice-banner notice-warning" hidden></div>
+
+                        <section id="visualizer-container" class="dashboard-card" aria-label="トイレ稼働状況と待ち行列">
+                            <div class="card-header">
+                                <h2>トイレ稼働状況 &amp; 待ち行列</h2>
+                                <div class="legend-inline">
+                                    <span><i class="dot dot-male-light"></i>男・小</span>
+                                    <span><i class="dot dot-male-heavy"></i>男・大</span>
+                                    <span><i class="dot dot-female-light"></i>女・小</span>
+                                    <span><i class="dot dot-female-heavy"></i>女・大</span>
+                                </div>
+                            </div>
+                            <div id="canvas-wrapper"></div>
+                        </section>
+                    </div>
+
+                    <div id="sim-optimizer-view" class="optimizer-panel dashboard-card" hidden>
+                        <div class="opt-control-bar">
+                            <div class="opt-control-actions">
+                                <button type="button" id="btn-run-optimize" class="btn btn-primary">最適器具数を探索</button>
+                                <button type="button" id="btn-cancel-optimize" class="btn btn-secondary" hidden>中止</button>
+                                <span id="opt-status-badge" class="status-badge">待機中</span>
+                            </div>
+                            <div id="opt-condition-summary" class="opt-condition-summary">
+                                共用個室: 1個固定 / 目標: P95 60秒以内
+                            </div>
+                        </div>
+
+                        <div id="opt-progress-area" class="opt-progress-area" hidden>
+                            <div class="opt-progress-track">
+                                <div id="opt-progress-fill" class="opt-progress-fill" style="width: 0%;"></div>
+                            </div>
+                            <div id="opt-progress-text" class="opt-progress-text">探索準備中...</div>
+                        </div>
+
+                        <div id="opt-result-area" class="opt-result-area">
+                            <div id="opt-placeholder" class="opt-placeholder">
+                                <p>左側の「① 設定」で共用個室数（固定）と待ち時間の上限を設定し、<strong>「最適器具数を探索」</strong>を押してください。</p>
+                                <p class="opt-placeholder-sub">条件を満たす最小の男子小便器・男子個室・女子個室の組み合わせと代替案を探索し、下の「③ 結果」へ詳細データを表示します。</p>
+                            </div>
+
+                            <div id="opt-result-content" class="opt-result-content" hidden>
+                                <div class="opt-result-header">
+                                    <span id="opt-achieve-badge" class="opt-achieve-badge">目標達成</span>
+                                    <span id="opt-eval-summary" class="opt-eval-summary"></span>
+                                </div>
+
+                                <div class="opt-result-cards">
+                                    <div class="opt-fixture-card">
+                                        <span class="opt-fixture-label">男子小便器</span>
+                                        <strong id="opt-res-urinals" class="opt-fixture-val">0個</strong>
+                                    </div>
+                                    <div class="opt-fixture-card">
+                                        <span class="opt-fixture-label">男子個室</span>
+                                        <strong id="opt-res-male-stalls" class="opt-fixture-val">0個</strong>
+                                    </div>
+                                    <div class="opt-fixture-card is-fixed">
+                                        <span class="opt-fixture-label">共用個室（固定）</span>
+                                        <strong id="opt-res-shared-stalls" class="opt-fixture-val">0個</strong>
+                                    </div>
+                                    <div class="opt-fixture-card">
+                                        <span class="opt-fixture-label">女子個室</span>
+                                        <strong id="opt-res-female-stalls" class="opt-fixture-val">0個</strong>
+                                    </div>
+                                    <div class="opt-fixture-card is-total">
+                                        <span class="opt-fixture-label">合計器具数</span>
+                                        <strong id="opt-res-total" class="opt-fixture-val">0器具</strong>
+                                    </div>
+                                </div>
+
+                                <div id="opt-group-metrics" class="opt-metrics-pills"></div>
+
+                                <div class="opt-result-actions">
+                                    <button type="button" id="btn-apply-optimal" class="btn btn-primary">この構成で通常シミュレーションを開く</button>
+                                    <button type="button" id="btn-copy-opt-result" class="btn btn-secondary">最適化結果をコピー</button>
+                                </div>
+
+                                <div id="opt-candidates-wrap" class="opt-candidates-wrap">
+                                    <h3 class="opt-sub-title">代替候補（男女個室の配分バランス比較）</h3>
+                                    <p class="opt-criteria-note">並び順基準: ①合計器具数が最小 → ②4区分の最悪待ち時間が最小 → ③個室数が最小（行または「③で比較」を押すと下の③結果に詳細を表示します）</p>
+                                    <div class="opt-table-scroll">
+                                        <table class="opt-table">
+                                            <thead>
+                                                <tr>
+                                                    <th>小便器</th>
+                                                    <th>男個室</th>
+                                                    <th>共用(固定)</th>
+                                                    <th>女個室</th>
+                                                    <th>合計</th>
+                                                    <th>最悪値</th>
+                                                    <th>即時利用率</th>
+                                                    <th>操作</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody id="opt-candidates-body"></tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="step-results" class="step-section" aria-label="3 結果">
+                    <div class="step-heading">
+                        <span class="step-num">3</span>
+                        <h2 class="step-title">結果</h2>
+                        <span id="step-results-context" class="step-context" hidden></span>
+                    </div>
+
+                    <section class="kpi-grid" aria-label="リアルタイム指標">
+                        <div id="kpi-card-waiting" class="kpi-card">
+                            <span class="kpi-label">現在の待ち人数</span>
+                            <strong id="kpi-waiting-total" class="kpi-value">0人</strong>
+                            <span id="kpi-waiting-sub" class="kpi-sub">男 0人 / 女 0人</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">平均待ち時間</span>
+                            <strong id="kpi-avg-wait" class="kpi-value">0.0秒</strong>
+                            <span id="kpi-avg-wait-sub" class="kpi-sub">男 -- / 女 --</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">95%タイル待ち時間 (P95)</span>
+                            <strong id="kpi-p95-wait" class="kpi-value">0.0秒</strong>
+                            <span id="kpi-max-wait-sub" class="kpi-sub">最大 --</span>
+                        </div>
+                        <div class="kpi-card">
+                            <span class="kpi-label">即時利用率 (待ち1秒未満)</span>
+                            <strong id="kpi-zero-wait-rate" class="kpi-value">100.0%</strong>
+                            <span id="kpi-service-sub" class="kpi-sub">1分以内 -- / 完了 0人・稼働 0%</span>
+                        </div>
+                    </section>
+
+                    <section id="stats-container" class="dashboard-card" aria-label="統計グラフ">
+                    <div class="report-toolbar">
+                        <span class="report-toolbar-title">検討結果レポート・出力</span>
+                        <div class="report-toolbar-actions">
+                            <button type="button" id="btn-copy-report" class="btn btn-secondary btn-sm">結果サマリーをコピー</button>
+                            <button type="button" id="btn-export-csv" class="btn btn-secondary btn-sm">CSV出力</button>
+                            <button type="button" id="btn-print-report" class="btn btn-secondary btn-sm">印刷 / PDF保存</button>
+                        </div>
+                    </div>
+
+                    <div class="demographics-section">
+                        <div class="card-header">
+                            <h2>利用者集計 <span class="count-sub">(合計: <span id="demo-total">0</span>人)</span></h2>
+                            <div id="demo-legend" class="legend-inline">
+                                <span><i class="dot dot-male-light"></i>男性(小)</span>
+                                <span><i class="dot dot-male-heavy"></i>男性(大)</span>
+                                <span><i class="dot dot-female-light"></i>女性(小)</span>
+                                <span><i class="dot dot-female-heavy"></i>女性(大)</span>
+                            </div>
+                        </div>
+                        <div id="demo-chart-bar"></div>
+                    </div>
+
+                    <div class="histogram-section">
+                        <div class="card-header">
+                            <h2>待ち時間分布 <span class="count-sub">(30秒刻み / 最大480秒+)</span></h2>
+                            <div id="hist-scale-toggle" class="segmented-control" role="group" aria-label="Y軸スケール切り替え">
+                                <button type="button" class="active" data-scale="local" aria-pressed="true">個別スケール</button>
+                                <button type="button" data-scale="shared" aria-pressed="false">共通スケール</button>
+                            </div>
+                        </div>
+                        <div id="stats-charts"></div>
+                    </div>
+
+                    <div class="timeseries-section">
+                        <div class="card-header">
+                            <h2>時系列 待ち時間推移 <span class="count-sub">(線: 時間帯平均 / 点: 個人の待ち時間・凡例クリックで切替)</span></h2>
+                            <div class="ts-controls">
+                                <div id="ts-smooth-toggle" class="segmented-control" role="group" aria-label="グラフ描画モード切り替え">
+                                    <button type="button" class="active" data-smooth="smooth" aria-pressed="true">滑らか</button>
+                                    <button type="button" data-smooth="detail" aria-pressed="false">詳細</button>
+                                </div>
+                                <div id="ts-legend" class="legend-toggle-group" role="group" aria-label="時系列グラフ表示系列">
+                                    <button type="button" class="legend-toggle" data-series="male-light" aria-pressed="true">
+                                        <i class="dot dot-male-light"></i>男性(小)
+                                    </button>
+                                    <button type="button" class="legend-toggle" data-series="male-heavy" aria-pressed="true">
+                                        <i class="dot dot-male-heavy"></i>男性(大)
+                                    </button>
+                                    <button type="button" class="legend-toggle" data-series="female-light" aria-pressed="true">
+                                        <i class="dot dot-female-light"></i>女性(小)
+                                    </button>
+                                    <button type="button" class="legend-toggle" data-series="female-heavy" aria-pressed="true">
+                                        <i class="dot dot-female-heavy"></i>女性(大)
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="ts-canvas-wrap">
+                            <canvas id="time-series-canvas"></canvas>
+                        </div>
+                    </div>
+                </section>
+            </section>
+        </main>
+        </div>
+
+        <footer class="app-footer">
+            <p>本ツールは建築計画・衛生設備計画の初期検討向けの参考シミュレーターです。実際の設計・器具数算定にあたっては、建築基準法や空気調和・衛生工学会規格（SHASE-S 206 等）および施設の運用条件とあわせてご判断ください。</p>
+        </footer>
+    </div>
+
+    <div id="help-modal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+        <div class="modal-dialog">
+            <div class="modal-header">
+                <h2 id="help-modal-title">モデル解説・使い方</h2>
+                <button type="button" id="btn-close-help" class="btn btn-icon" aria-label="閉じる">✕</button>
+            </div>
+            <div class="modal-body">
+                <section class="help-block">
+                    <h3>1. 基本の3ステップと2つのモード</h3>
+                    <ol>
+                        <li><strong>① 設定:</strong> モード（通常シミュレーション / 器具数最適化）を選び、シナリオプリセットや設備・利用者条件を設定します。</li>
+                        <li><strong>② シミュレーション:</strong> 通常モードでは「スタート」で稼働状況と待ち行列を確認し、最適化モードでは「最適器具数を探索」で最小便器数を探索します。</li>
+                        <li><strong>③ 結果:</strong> KPIカード・待ち時間分布ヒストグラム・時系列グラフで結果を確認し、サマリーコピーやCSV出力・PDF保存を行えます。</li>
+                    </ol>
+                </section>
+
+                <section class="help-block">
+                    <h3>2. 器具数最適化モードについて</h3>
+                    <ul>
+                        <li><strong>共用個室数の固定:</strong> 共用個室数は設計方針として固定し、男子小便器・男子個室・女子個室の最小構成を探索します。</li>
+                        <li><strong>目標待ち時間上限:</strong> 発生した全区分（男性小・男性大・女性小・女性大）の P95・平均・または最大待ち時間が設定上限以内になる構成を求めます。</li>
+                        <li><strong>代替候補（男女個室の配分バランス比較）:</strong> 共用個室がある場合に男女個室の配分が異なる候補を並べて比較でき、「③で比較」を押すと下の結果グラフを切り替えて確認できます。</li>
+                    </ul>
+                </section>
+
+                <section class="help-block">
+                    <h3>3. シミュレーションの数理モデル</h3>
+                    <ul>
+                        <li><strong>到着パターン:</strong> 「定常」と「イベント・幕間ラッシュ」のいずれも共通の「施設係数（混雑度）」と「基準回数（小・大）」をもとに発生数と大小比率を決定します。定常ではポアソン到着（指数分布間隔で独立発生）を、イベント・幕間ラッシュでは指定時間とピーク波形（Beta分布）に基づく集中到着を採用しています。</li>
+                        <li><strong>利用時間のばらつき:</strong> 平均利用時間を中心とした切断対数正規分布 <code>LogNormal(μ, σ)</code> に従います（変動係数: 小便 0.4 / 大便 0.8、上限 1800秒・平均値自動補正）。</li>
+                        <li><strong>交代間隔:</strong> 前の人が退出してから次の人が入室するまでの準備時間（小便器 5秒 / 個室 10秒）を設けています。</li>
+                        <li><strong>共用個室の先着順案内:</strong> 共用個室専用の待ち列は設けず、共用個室が空いたときに「男子個室待ち列」と「女子個室待ち列」の先頭のうち、より長く待っている方を自動で案内します。</li>
+                    </ul>
+                </section>
+
+                <section class="help-block">
+                    <h3>4. 実務指標（P95・即時利用率）と出力機能</h3>
+                    <ul>
+                        <li><strong>即時利用率:</strong> 待ち時間 1秒未満でそのまま入室できた割合です。<strong>1分以内率</strong>とあわせてサービスレベルの目安になります。</li>
+                        <li><strong>95%タイル待ち時間 (P95):</strong> 全体の 95% の利用者がこの時間以内に利用を開始できた上限値です。偶発的な外れ値に左右されにくい設計評価指標としてご活用いただけます。</li>
+                        <li><strong>レポート出力:</strong> 「結果サマリーをコピー」「CSV出力」「印刷 / PDF保存」から、検討資料や打ち合わせ記録にそのまま転記・添付できます。</li>
+                    </ul>
+                </section>
+
+                <section class="help-block">
+                    <h3>5. 色と状態の見方</h3>
+                    <ul>
+                        <li><strong>青（明/濃）:</strong> 男性（小 / 大）、<strong>ピンク（明/濃）:</strong> 女性（小 / 大）を表します。</li>
+                        <li><strong>ブースの状態:</strong> 緑枠「空」は入室可能、オレンジ枠「使用中」は利用中（下部に進捗バー）、斜線グレー「交代」は入替準備中です。</li>
+                    </ul>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+</body>
+
+</html>
