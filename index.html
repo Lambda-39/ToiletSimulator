@@ -4,11 +4,43 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>トイレ混雑シミュレーター | Toilet Queue Simulator</title>
-    <meta name="description" content="トイレの設備数（男子小便器・男子個室・共用個室・女性個室）、利用者数、男女比、施設係数、対数正規分布に基づく利用時間を調整し、行列や待ち時間分布をリアルタイムに可視化するWebシミュレーターです。">
-    <meta property="og:title" content="トイレ混雑シミュレーター">
-    <meta property="og:description" content="施設のトイレ設備数と利用者条件から混雑・待ち時間分布をリアルタイムにシミュレーションします。">
+    <title>トイレ混雑シミュレーター | 便器数・行列・待ち時間のWebシミュレーション</title>
+    <meta name="description" content="トイレの便器数（男子小便器・男子個室・共用個室・女性個室）や利用者数・男女比・混雑度・イベント幕間ラッシュを設定し、行列や待ち時間分布の可視化と最適器具数の自動探索ができる無料Webシミュレーターです。">
+    <meta name="robots" content="index, follow">
+    <link rel="canonical" href="https://lambda-39.github.io/ToiletSimulator/">
+    <meta property="og:title" content="トイレ混雑シミュレーター | 便器数・行列・待ち時間のWebシミュレーション">
+    <meta property="og:description" content="建築計画・イベント計画向けにトイレの便器数と利用者条件から混雑・待ち時間分布と最適器具数をブラウザ上で無料シミュレーションできます。">
     <meta property="og:type" content="website">
+    <meta property="og:url" content="https://lambda-39.github.io/ToiletSimulator/">
+    <meta property="og:site_name" content="トイレ混雑シミュレーター">
+    <meta property="og:locale" content="ja_JP">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="トイレ混雑シミュレーター | 便器数・行列・待ち時間のWebシミュレーション">
+    <meta name="twitter:description" content="トイレの便器数・男女比・イベント幕間ラッシュから待ち時間分布を可視化し、最小器具数を自動探索できる無料Webツールです。">
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "トイレ混雑シミュレーター",
+      "alternateName": ["Toilet Queue Simulator", "トイレシミュレーション", "トイレ待ち時間シミュレーター"],
+      "url": "https://lambda-39.github.io/ToiletSimulator/",
+      "description": "トイレの設備数（男子小便器・男子個室・共用個室・女性個室）と利用者条件から行列・待ち時間分布のシミュレーションと最適器具数の探索を行うWebアプリケーション。",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Any",
+      "inLanguage": "ja",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "JPY"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Lambda-39",
+        "url": "https://github.com/Lambda-39"
+      }
+    }
+    </script>
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link rel="stylesheet" href="css/style.css">
     <script defer src="js/simulation/types.js"></script>

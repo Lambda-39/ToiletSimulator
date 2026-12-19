@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://lambda-39.github.io/ToiletSimulator/sitemap.xml
