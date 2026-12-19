@@ -42,6 +42,21 @@
       }
     }
     </script>
+    <!-- Google tag (gtag.js) -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      (function () {
+        var host = window.location.hostname;
+        var isLocal = window.location.protocol === 'file:' || host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
+        if (isLocal) return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtm.js?id=GTM-TQHHHBSK';
+        document.head.appendChild(s);
+        gtag('js', new Date());
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link rel="stylesheet" href="css/style.css">
     <script defer src="js/simulation/types.js"></script>
@@ -647,6 +662,7 @@
 
         <footer class="app-footer">
             <p>本ツールは建築計画・衛生設備計画の初期検討向けの参考シミュレーターです。実際の設計・器具数算定にあたっては、建築基準法や空気調和・衛生工学会規格（SHASE-S 206 等）および施設の運用条件とあわせてご判断ください。</p>
+            <p class="footer-analytics">本サイトではアクセス解析のため Google アナリティクスを使用しています。トラフィックデータの収集には Cookie を使用しますが、データは匿名で収集され個人を特定するものではありません（<a href="https://policies.google.com/technologies/partner-sites?hl=ja" target="_blank" rel="noopener noreferrer">Google のサービスを使用するサイトやアプリから収集した情報の Google による使用</a>）。</p>
         </footer>
     </div>
 

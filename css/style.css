@@ -1867,6 +1867,20 @@ input[type="number"] {
     line-height: 1.6;
 }
 
+.app-footer p + p {
+    margin-top: 0.35rem;
+}
+
+.app-footer a {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.app-footer a:hover {
+    color: var(--accent-hover);
+}
+
 @media (max-width: 640px) {
     .header-inner,
     .control-bar-inner,
@@ -2434,7 +2448,8 @@ input[type="number"] {
     input[type="range"],
     .scenario-grid,
     #btn-toggle-scenarios,
-    #config-lock-notice {
+    #config-lock-notice,
+    .footer-analytics {
         display: none !important;
     }
 
